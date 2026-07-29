@@ -16,7 +16,22 @@ const Solidity = () => {
   // const nftContract = "0xE140a7f86A964f107e407B8464E73065cCa5d8DA"; // bsc testnet 21/10/24
   // const BINANCENETWORK = "bnbt";
   const [doubleCheck, setDoubleChek] = useState(false);
-  const provider = new ethers.BrowserProvider(window.ethereum);
+
+  function getWalletProvider() {
+    const ethereum = typeof window !== "undefined" ? window.ethereum : null;
+
+    if (!ethereum || typeof ethereum.request !== "function") {
+      Swal.fire({
+        title: "Wallet no disponible",
+        text: "Instale o active MetaMask y vuelva a intentarlo.",
+        icon: "warning",
+        confirmButtonText: "Cerrar",
+      });
+      return null;
+    }
+
+    return new ethers.BrowserProvider(ethereum);
+  }
   
   async function setDataToHash() {
     const hashFromEthers = ethers.keccak256(ethers.toUtf8Bytes(inputData));
@@ -25,7 +40,9 @@ const Solidity = () => {
   }
 
   async function setNotarizer() {
-    
+    const provider = getWalletProvider();
+    if (!provider) return;
+
     const signer = await provider.getSigner();
     const contract = new ethers.Contract(nftContract, Notario, signer);
 
@@ -68,6 +85,9 @@ const Solidity = () => {
   async function signHash() {
 
       try {
+        const provider = getWalletProvider();
+        if (!provider) return;
+
         // Solicitar acceso a MetaMask
         // await window.ethereum.request({ method: "eth_requestAccounts" });
         
@@ -165,6 +185,12 @@ const Solidity = () => {
     
     if (!doubleCheck) {
       setDoubleChek(true);
+
+      const provider = getWalletProvider();
+      if (!provider) {
+        setDoubleChek(false);
+        return;
+      }
  
       // const networkFromMetamask = await provider.getNetwork();
       // if (! await checkingNetwork(networkFromMetamask)) {
@@ -214,6 +240,12 @@ const Solidity = () => {
     async function notarizeWithSign() {
       if (!doubleCheck) {
         setDoubleChek(true);
+
+        const provider = getWalletProvider();
+        if (!provider) {
+          setDoubleChek(false);
+          return;
+        }
 
         // const networkFromMetamask = await provider.getNetwork();
         // if (!(await checkingNetwork(networkFromMetamask))) {

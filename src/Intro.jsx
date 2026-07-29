@@ -1,47 +1,79 @@
 import React from "react";
 import { useEffect } from "react";
 import Swal from "sweetalert2";
+import metamaskLogo from "../assets/metamask.png";
 
 const Intro = () => {
   useEffect(function () {
-    changeAccounts();
+    return changeAccounts();
   }, []);
 
+  function getEthereumProvider() {
+    const ethereum = typeof window !== "undefined" ? window.ethereum : null;
+    return ethereum && typeof ethereum.request === "function"
+      ? ethereum
+      : null;
+  }
+
+  async function suggestWalletInstallation() {
+    const result = await Swal.fire({
+      title: "MetaMask no está disponible",
+      text: "Para conectar esta aplicación necesita instalar o activar MetaMask en su navegador.",
+      showCancelButton: true,
+      confirmButtonText: "Instalar MetaMask",
+      cancelButtonText: "Ahora no",
+      imageUrl: metamaskLogo,
+      imageAlt: "Instalar MetaMask",
+    });
+
+    if (result.isConfirmed) {
+      window.open(
+        "https://metamask.io/download/",
+        "_blank",
+        "noopener,noreferrer"
+      );
+    }
+  }
+
+  function showConnectedAccount(account) {
+    const intro = document.querySelector("#intro");
+    if (!intro || !account) return;
+
+    intro.textContent =
+      "Conectado con la cuenta: " + account.slice(0, 4) + "..." + account.slice(-4);
+  }
+
   async function init() {
-    if (typeof window.ethereum !== "undefined") {
-      await switchNetwork();
-      const accounts = await window.ethereum.request({
+    const ethereum = getEthereumProvider();
+
+    if (!ethereum) {
+      await suggestWalletInstallation();
+      return;
+    }
+
+    try {
+      await switchNetwork(ethereum);
+      const accounts = await ethereum.request({
         method: "eth_requestAccounts",
       });
-      let accountConnection = accounts[0];
-      let subint = accountConnection.substr(0, 4);
-      let subfinal = accountConnection.substr(-4, 4);
-      document.querySelector("#intro").innerHTML =
-        "conectado con la cuenta: " + subint + "..." + subfinal;
-    } else {
+
+      showConnectedAccount(accounts[0]);
+    } catch (error) {
+      if (error?.code === 4001) return;
+
+      console.error("Error al conectar MetaMask:", error);
       Swal.fire({
-        title: "No tiene metamask instalado",
-        text: "Cambie de navegador o puede instalárselo apretando al botón",
-        showCancelButton: true,
-        confirmButtonText: "Instalar",
-        imageUrl: "./assets/metamask-transparent.png",
-        imageAlt: "Instalar metamask",
-      }).then((result) => {
-        /* Read more about isConfirmed, isDenied below */
-        if (result.isConfirmed) {
-          window.open(
-            "https://chrome.google.com/webstore/detail/metamask/nkbihfbeogaeaoehlefnkodbefgpgknn",
-            "_blank",
-            'rel="noreferrer"'
-          );
-        }
+        title: "No se pudo conectar",
+        text: "Compruebe que MetaMask está activa e inténtelo de nuevo.",
+        icon: "error",
+        confirmButtonText: "Cerrar",
       });
     }
   }
 
-  async function switchNetwork() {
+  async function switchNetwork(ethereum) {
     try {
-      await window.ethereum.request({
+      await ethereum.request({
         method: "wallet_addEthereumChain",
         params: [
           {
@@ -63,12 +95,27 @@ const Intro = () => {
   }
 
   // funcion que detecta los cambios de cuenta
-  async function changeAccounts() {
-    if (typeof window.ethereum !== "undefined") {
-      window.ethereum.on("accountsChanged", async function () {
-        await init();
-      });
-    }
+  function changeAccounts() {
+    const ethereum = getEthereumProvider();
+    if (!ethereum || typeof ethereum.on !== "function") return undefined;
+
+    const handleAccountsChanged = (accounts) => {
+      const intro = document.querySelector("#intro");
+      if (!accounts.length) {
+        if (intro) intro.textContent = "No conectado";
+        return;
+      }
+
+      showConnectedAccount(accounts[0]);
+    };
+
+    ethereum.on("accountsChanged", handleAccountsChanged);
+
+    return () => {
+      if (typeof ethereum.removeListener === "function") {
+        ethereum.removeListener("accountsChanged", handleAccountsChanged);
+      }
+    };
   }
 
   function faucet() {
